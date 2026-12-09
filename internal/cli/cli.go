@@ -36,7 +36,7 @@ type options struct {
 	recursive, onlyOutdated               bool
 	concurrency                           int
 	timeout                               time.Duration
-	allow, exclude                        list
+	allow, allowFiles, exclude            list
 }
 
 func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
@@ -82,7 +82,11 @@ func scan(ctx context.Context, args []string, out, stderr io.Writer, providers f
 	if err != nil {
 		return usageError(stderr, err.Error())
 	}
-	policy, err := scanner.NewPolicy(o.allow, o.exclude)
+	allow, err := readApprovals(o.allow, o.allowFiles)
+	if err != nil {
+		return usageError(stderr, err.Error())
+	}
+	policy, err := scanner.NewPolicy(allow, o.exclude)
 	if err != nil {
 		return usageError(stderr, err.Error())
 	}
@@ -122,6 +126,7 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.IntVar(&o.concurrency, "concurrency", 8, "Maximum concurrent registry requests (1–64)")
 	flags.DurationVar(&o.timeout, "timeout", 5*time.Second, "Timeout per HTTP attempt (up to 1m)")
 	flags.Var(&o.allow, "allow-public", "Approve one ecosystem:package for public lookup (repeatable)")
+	flags.Var(&o.allowFiles, "allow-public-file", "Read approved package names from a local file (repeatable)")
 	flags.Var(&o.exclude, "exclude", "Deny an ecosystem:pattern in registry lookups (repeatable)")
 	flags.Usage = func() {
 		fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.")

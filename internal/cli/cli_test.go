@@ -120,3 +120,22 @@ func TestUsage(t *testing.T) {
 		})
 	}
 }
+
+func TestApprovalFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "public.txt")
+	if err := os.WriteFile(path, []byte("\ufeff# Public packages\r\nnpm:react\r\n \r\npython:requests\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readApprovals([]string{"npm:vite"}, []string{path})
+	if err != nil || strings.Join(got, ",") != "npm:vite,npm:react,python:requests" {
+		t.Fatalf("approved names = %v, error = %v", got, err)
+	}
+	var out, stderr bytes.Buffer
+	if err := os.WriteFile(path, []byte("python:*\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code := Run(t.Context(), []string{"scan", dir, "--allow-public-file", path}, &out, &stderr); code != 2 {
+		t.Fatalf("invalid approval should be rejected, got %d: %s", code, &stderr)
+	}
+}
