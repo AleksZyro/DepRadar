@@ -2,6 +2,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"flag"
@@ -124,8 +125,10 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.Var(&o.exclude, "exclude", "Deny an ecosystem:pattern in registry lookups (repeatable)")
 	flags.Usage = func() {
 		fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.")
-		flags.SetOutput(out)
+		var defaults bytes.Buffer
+		flags.SetOutput(&defaults)
 		flags.PrintDefaults()
+		fmt.Fprint(out, strings.TrimPrefix(strings.ReplaceAll("\n"+defaults.String(), "\n  -", "\n  --"), "\n"))
 		flags.SetOutput(io.Discard)
 	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
