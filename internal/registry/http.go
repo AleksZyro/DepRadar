@@ -15,22 +15,18 @@ var ErrNotFound = errors.New("package not found in the public registry")
 const maxResponse = 32 << 20
 
 type client struct {
-	http *http.Client
+	limit cooldowns
+	http  *http.Client
 }
 
 func newClient(timeout time.Duration) *client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.MaxIdleConnsPerHost = 8
-	return &client{http: &http.Client{
+	return &client{limit: cooldowns{until: make(map[string]time.Time)}, http: &http.Client{
 		Transport: transport, Timeout: timeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
-}
-
-func (c *client) get(ctx context.Context, endpoint, accept string) ([]byte, error) {
-	data, _, _, err := c.request(ctx, endpoint, accept)
-	return data, err
 }
 
 func (c *client) request(ctx context.Context, endpoint, accept string) ([]byte, int, string, error) {
