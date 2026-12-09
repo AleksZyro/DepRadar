@@ -1,0 +1,8 @@
+/dist/
+/depradar
+/depradar.exe
+/.ccc/
+*.test
+coverage.out
+.pytest_cache/
+.ruff_cache/
