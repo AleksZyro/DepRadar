@@ -1,0 +1,67 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - name: Verify version and test
+        run: |
+          set -euo pipefail
+          version="$(go run ./cmd/depradar version)"
+          test "v${version#depradar }" = "$GITHUB_REF_NAME"
+          go vet ./...
+          go test ./...
+      - name: Package binaries
+        env:
+          CGO_ENABLED: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          stage="$(mktemp -d)"
+          cp LICENSE README.md "$stage/"
+          shopt -s nullglob
+          mkdir -p "$stage/third-party/Go"
+          cp "$(go env GOROOT)/LICENSE" "$(go env GOROOT)/PATENTS" "$stage/third-party/Go/"
+          modules="$(go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Dir}}{{end}}{{end}}' ./cmd/depradar | sort -u)"
+          while read -r module directory; do
+            [[ -n "$module" ]] || continue
+            destination="$stage/third-party/$module"
+            mkdir -p "$destination"
+            notices=("$directory"/LICENSE* "$directory"/NOTICE* "$directory"/PATENTS* "$directory"/COPYING*)
+            if (( ${#notices[@]} == 0 )); then
+              echo "License notice missing for $module"
+              exit 1
+            fi
+            cp "${notices[@]}" "$destination/"
+          done <<< "$modules"
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            stem="depradar-${GITHUB_REF_NAME}-${os}-${arch}"
+            if [[ "$os" == "windows" ]]; then
+              GOOS="$os" GOARCH="$arch" go build -trimpath -o "$stage/depradar.exe" ./cmd/depradar
+              (cd "$stage" && zip -r "$GITHUB_WORKSPACE/dist/$stem.zip" depradar.exe LICENSE README.md third-party)
+            else
+              GOOS="$os" GOARCH="$arch" go build -trimpath -o "$stage/depradar" ./cmd/depradar
+              tar -C "$stage" -czf "dist/$stem.tar.gz" depradar LICENSE README.md third-party
+            fi
+          done
+          (cd dist && sha256sum ./*.tar.gz ./*.zip > SHA256SUMS)
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
