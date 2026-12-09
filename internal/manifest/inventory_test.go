@@ -1,0 +1,139 @@
+package manifest
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/AleksZyro/DepRadar/internal/discovery"
+	"github.com/AleksZyro/DepRadar/internal/model"
+)
+
+func TestInventory(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"package.json":                  "{\"dependencies\":{\"react\":\"^18.0.0\",\"vite\":\"6.1.0\"}}",
+		"package-lock.json":             "{\"lockfileVersion\":3,\"packages\":{\"\":{\"dependencies\":{\"react\":\"^18.0.0\",\"vite\":\"6.1.0\"}},\"node_modules/react\":{\"version\":\"18.2.0\"},\"node_modules/transitive\":{\"version\":\"1.0.0\"}}}",
+		"pyproject.toml":                "[project]\ndependencies = [\"requests==2.31.0\"]\n[project.optional-dependencies]\ntest = [\"pytest>=7\", \"demo @ https://private.example/demo.whl\"]\n",
+		"other/requirements.txt":        "urllib3==2.2.3 \\\n  --hash=sha256:123\nflask[async]>=2.0; python_version > '3.10'\n--extra-index-url https://private.example/\n",
+		"other/go.mod":                  "module example.com/app\n\ngo 1.25\n\nrequire (\n example.com/direct v1.0.0\n example.com/indirect v1.0.0 // indirect\n example.com/local v1.0.0\n)\nreplace example.com/local => ../local\n",
+		"other/App.csproj":              "<Project><ItemGroup><PackageReference Include=\"One\" Version=\"1.2\"/><PackageReference Include=\"Two\"><Version>[2.0.0]</Version></PackageReference><PackageReference Include=\"Central\" /></ItemGroup></Project>",
+		"broken/requirements.txt":       "trailing \\\n",
+		"dist/package.json":             "{\"dependencies\":{\"ignoreme\":\"1.0.0\"}}",
+		"node_modules/sub/package.json": "{\"dependencies\":{\"ignoreme\":\"1.0.0\"}}",
+	}
+	for name, body := range files {
+		fixture(t, dir, name, body)
+	}
+	root, err := discovery.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	inv, err := Inventory(context.Background(), root, true, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inv.Projects) != 3 || len(inv.Dependencies) != 12 || len(inv.Warnings) != 1 {
+		t.Fatalf("unexpected inventory: %+v", inv)
+	}
+	deps := map[string]model.Dependency{}
+	for _, d := range inv.Dependencies {
+		deps[d.Name] = d
+	}
+	cases := []struct {
+		name, current, source, lock string
+		kind                        model.VersionKind
+		skip                        bool
+	}{
+		{"react", "18.2.0", "lockfile", "package-lock.json", model.Range, false},
+		{"vite", "6.1.0", "declared_exact", "", model.Exact, false},
+		{"requests", "2.31.0", "declared_exact", "", model.Exact, false},
+		{"pytest", "", "", "", model.Range, false},
+		{"demo", "", "", "", model.Unsupported, true},
+		{"urllib3", "2.2.3", "declared_exact", "", model.Exact, false},
+		{"flask", "", "", "", model.Range, false},
+		{"example.com/direct", "v1.0.0", "declared_exact", "", model.Exact, false},
+		{"example.com/local", "", "", "", model.Exact, true},
+		{"One", "1.2", "declared_minimum", "", model.Range, false},
+		{"Two", "2.0.0", "declared_exact", "", model.Exact, false},
+		{"Central", "", "", "", model.Unsupported, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d, ok := deps[tc.name]
+			if !ok || d.Current != tc.current || d.Source != tc.source || d.Lockfile != tc.lock || d.Kind != tc.kind || (d.Skip != "") != tc.skip {
+				t.Errorf("got %+v, want %+v", d, tc)
+			}
+		})
+	}
+	only, err := Inventory(context.Background(), root, false, model.Python)
+	if err != nil || len(only.Projects) != 1 || len(only.Dependencies) != 3 {
+		t.Fatalf("unexpected filtered inventory: %+v (%v)", only, err)
+	}
+}
+
+func TestSymbolicLinks(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	fixture(t, outside, "requirements.txt", "outside==1")
+	if err := os.Symlink(filepath.Join(outside, "requirements.txt"), filepath.Join(dir, "requirements.txt")); err != nil {
+		t.Skipf("cannot create file symlink: %v", err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "linked")); err != nil {
+		t.Skipf("cannot create directory symlink: %v", err)
+	}
+	root, err := discovery.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	inv, err := Inventory(context.Background(), root, true, "")
+	if err != nil || len(inv.Projects) != 0 {
+		t.Fatalf("followed a symlink: %+v, %v", inv, err)
+	}
+	if linked, err := discovery.Open(filepath.Join(dir, "linked")); err == nil {
+		linked.Close()
+		t.Fatal("opened a symlink as scan root")
+	}
+}
+
+func fixture(t *testing.T, dir, name, data string) {
+	t.Helper()
+	file := filepath.Join(dir, filepath.FromSlash(name))
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLockVariants(t *testing.T) {
+	const v2 = `{"lockfileVersion":2,"packages":{"":{"dependencies":{"react":"^18.0.0"}},"node_modules/react":{"version":"18.4.0"}}}`
+	tests := []struct {
+		name, manifest, lock, current string
+		skip                          bool
+	}{
+		{"standalone v2", "", v2, "18.4.0", false},
+		{"stale v2", `{"dependencies":{"react":"^19.0.0"}}`, v2, "", false},
+		{"v1", `{"dependencies":{"react":"^18.0.0"}}`, `{"lockfileVersion":1,"dependencies":{"react":{"version":"18.2.0"}}}`, "18.2.0", false},
+		{"private source", `{"dependencies":{"react":"18.2.0"}}`, `{"lockfileVersion":1,"dependencies":{"react":{"version":"18.2.0","resolved":"https://private.example/react"}}}`, "18.2.0", true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var deps []model.Dependency
+			if tc.manifest != "" {
+				var err error
+				deps, err = parseNPM([]byte(tc.manifest))
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, err := applyNPMLock(deps, []byte(tc.lock))
+			if err != nil || len(got) != 1 || got[0].Current != tc.current || (got[0].Skip != "") != tc.skip {
+				t.Fatalf("got %+v (%v)", got, err)
+			}
+		})
+	}
+}
