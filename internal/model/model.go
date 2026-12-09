@@ -36,6 +36,7 @@ func (s Status) Outdated() bool {
 }
 
 type Dependency struct {
+	Lockfile  string      `json:"lockfile,omitempty"`
 	Project   string      `json:"project"`
 	Ecosystem Ecosystem   `json:"ecosystem"`
 	Manifest  string      `json:"manifest"`
