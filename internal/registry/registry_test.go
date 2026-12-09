@@ -21,12 +21,16 @@ func TestProviders(t *testing.T) {
 	}{
 		{"@scope/pkg", "/@scope%2Fpkg", `{"versions":{"1.0.0":{},"2.0.0":{"deprecated":"old"}}}`, func(s source) Provider { return npm{s} }, []string{"1.0.0"}},
 		{"example", "/pypi/example/json", `{"releases":{"1.0":[{"yanked":false}],"2.0":[{"yanked":true}],"3.0":[]}}`, func(s source) Provider { return pypi{s} }, []string{"1.0"}},
-		{"example.com/Owner/mod", "/example.com/!owner/mod/@v/list", "v1.2.0\nv1.10.0\n", func(s source) Provider { return goProxy{s} }, []string{"v1.10.0", "v1.2.0"}},
+		{"example.com/Owner/mod", "/example.com/!owner/mod/@v/list", "v1.2.0\nv1.10.0\n", func(s source) Provider { return goProxy{s} }, []string{"v1.10.0"}},
 		{"example", "/query", `{"data":[{"id":"Wrong","version":"999.0.0"},{"id":"Example","version":"2.0.0","versions":[{"version":"1.0.0"}]}]}`, func(s source) Provider { return nuget{s} }, []string{"1.0.0", "2.0.0"}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.path, func(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if tc.path == "/example.com/!owner/mod/@v/list" && r.URL.Path == "/example.com/!owner/mod/@v/v1.10.0.mod" {
+					fmt.Fprint(w, "module example.com/Owner/mod\n\nretract [v1.0.0, v1.3.0]\n")
+					return
+				}
 				if !strings.EqualFold(r.URL.EscapedPath(), tc.path) || r.Method != http.MethodGet || r.Header.Get("Authorization") != "" {
 					t.Errorf("unexpected request %s %s", r.Method, r.URL.EscapedPath())
 				}
