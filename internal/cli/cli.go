@@ -52,8 +52,11 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, providers fu
 	}
 	switch args[0] {
 	case "help", "--help", "-h":
-		if len(args) == 2 && args[1] == "scan" {
-			return run(ctx, []string{"scan", "--help"}, out, stderr, providers)
+		if len(args) > 1 {
+			if len(args) == 2 && args[1] == "scan" {
+				return run(ctx, []string{"scan", "--help"}, out, stderr, providers)
+			}
+			return usageError(stderr, "help accepts only the scan topic")
 		}
 		if err := usage(out); err != nil {
 			return runtimeError(stderr, err)

@@ -23,3 +23,13 @@ func TestHelpReportsOutputFailure(t *testing.T) {
 		t.Fatalf("help exit = %d", code)
 	}
 }
+
+func TestUnknownHelpTopicsHaveUsageExit(t *testing.T) {
+	for _, args := range [][]string{{"help", "unknown"}, {"help", "scan", "extra"}} {
+		var out, stderr bytes.Buffer
+		code := Run(context.Background(), args, &out, &stderr)
+		if code != 2 || out.Len() != 0 || stderr.Len() == 0 {
+			t.Fatalf("help %v: code %d, stdout %q, stderr %q", args, code, out.String(), stderr.String())
+		}
+	}
+}
