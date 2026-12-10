@@ -85,6 +85,9 @@ func usage(out io.Writer) error {
 func scan(ctx context.Context, args []string, out, stderr io.Writer, providers func(time.Duration) registry.Sources) int {
 	o, err := parse(args, out)
 	if errors.Is(err, flag.ErrHelp) {
+		if err != flag.ErrHelp {
+			return runtimeError(stderr, err)
+		}
 		return 0
 	}
 	if err != nil {
@@ -136,18 +139,24 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.Var(&o.allow, "allow-public", "Approve one ecosystem:package for public lookup (repeatable)")
 	flags.Var(&o.allowFiles, "allow-public-file", "Read approved package names from a local file (repeatable)")
 	flags.Var(&o.exclude, "exclude", "Deny an ecosystem:pattern in registry lookups (repeatable)")
+	var helpErr error
 	flags.Usage = func() {
-		fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.")
+		_, helpErr = fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.")
 		var defaults bytes.Buffer
 		flags.SetOutput(&defaults)
 		flags.PrintDefaults()
-		fmt.Fprint(out, strings.TrimPrefix(strings.ReplaceAll("\n"+defaults.String(), "\n  -", "\n  --"), "\n"))
+		if helpErr == nil {
+			_, helpErr = fmt.Fprint(out, strings.TrimPrefix(strings.ReplaceAll("\n"+defaults.String(), "\n  -", "\n  --"), "\n"))
+		}
 		flags.SetOutput(io.Discard)
 	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		o.dir, args = args[0], args[1:]
 	}
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) && helpErr != nil {
+			return o, fmt.Errorf("%w: write scan help: %w", flag.ErrHelp, helpErr)
+		}
 		return o, err
 	}
 	if flags.NArg() > 1 || (flags.NArg() == 1 && o.dir != "") {

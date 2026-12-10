@@ -57,3 +57,13 @@ func TestApprovalScanReportsTheFailingLine(t *testing.T) {
 		t.Fatalf("approvals = %v; error = %v", names, err)
 	}
 }
+
+func TestScanHelpReturnsFailureWhenOutputIsClosed(t *testing.T) {
+	var stderr bytes.Buffer
+	if code := Run(context.Background(), []string{"scan", "--help"}, closedOutput{}, &stderr); code != 1 {
+		t.Fatal("scan help succeeded despite a closed output stream")
+	}
+	if !strings.Contains(stderr.String(), "write scan help") {
+		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
