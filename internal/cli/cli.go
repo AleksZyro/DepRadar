@@ -93,6 +93,9 @@ func scan(ctx context.Context, args []string, out, stderr io.Writer, providers f
 	if err != nil {
 		return usageError(stderr, err.Error())
 	}
+	if err := ctx.Err(); err != nil {
+		return runtimeError(stderr, err)
+	}
 	allow, err := readApprovals(o.allow, o.allowFiles)
 	if err != nil {
 		return usageError(stderr, err.Error())

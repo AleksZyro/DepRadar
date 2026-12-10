@@ -67,3 +67,18 @@ func TestScanHelpReturnsFailureWhenOutputIsClosed(t *testing.T) {
 		t.Fatalf("stderr = %q", stderr.String())
 	}
 }
+
+func TestCancelledScanDoesNotReadInputs(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	var stderr bytes.Buffer
+	missing := filepath.Join(t.TempDir(), "missing")
+	code := Run(ctx, []string{"scan", missing, "--allow-public-file", missing}, io.Discard, &stderr)
+	if code != 130 || !strings.Contains(stderr.String(), "context canceled") {
+		t.Fatalf("exit = %d, stderr = %q", code, stderr.String())
+	}
+	if strings.Contains(stderr.String(), "allow-public-file") {
+		t.Fatalf("scan tried to read its approval file: %s", stderr.String())
+	}
+}
