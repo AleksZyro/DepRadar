@@ -82,3 +82,16 @@ func TestCancelledScanDoesNotReadInputs(t *testing.T) {
 		t.Fatalf("scan tried to read its approval file: %s", stderr.String())
 	}
 }
+
+func TestScanDirectoryBeginningWithDash(t *testing.T) {
+	var out bytes.Buffer
+	parsed, err := parse([]string{"--format", "json", "--", "-project"}, &out)
+	if err != nil || parsed.dir != "-project" || parsed.format != "json" {
+		t.Fatalf("parse = %+v; error = %v", parsed, err)
+	}
+
+	code := Run(context.Background(), []string{"scan", "--help"}, &out, io.Discard)
+	if code != 0 || !strings.Contains(out.String(), "directory name that begins with a dash") {
+		t.Fatalf("scan help code = %d, stdout = %q", code, out.String())
+	}
+}

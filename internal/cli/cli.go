@@ -144,7 +144,7 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.Var(&o.exclude, "exclude", "Deny an ecosystem:pattern in registry lookups (repeatable)")
 	var helpErr error
 	flags.Usage = func() {
-		_, helpErr = fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.")
+		_, helpErr = fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.\nUse -- before a directory name that begins with a dash.")
 		var defaults bytes.Buffer
 		flags.SetOutput(&defaults)
 		flags.PrintDefaults()
