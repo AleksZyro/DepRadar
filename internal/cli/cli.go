@@ -45,7 +45,9 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 
 func run(ctx context.Context, args []string, out, stderr io.Writer, providers func(time.Duration) registry.Sources) int {
 	if len(args) == 0 {
-		usage(out)
+		if err := usage(out); err != nil {
+			return runtimeError(stderr, err)
+		}
 		return 0
 	}
 	switch args[0] {
@@ -53,7 +55,9 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, providers fu
 		if len(args) == 2 && args[1] == "scan" {
 			return run(ctx, []string{"scan", "--help"}, out, stderr, providers)
 		}
-		usage(out)
+		if err := usage(out); err != nil {
+			return runtimeError(stderr, err)
+		}
 		return 0
 	case "version", "--version":
 		if len(args) != 1 {
@@ -70,8 +74,9 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, providers fu
 	}
 }
 
-func usage(out io.Writer) {
-	fmt.Fprintln(out, "Usage: depradar <scan|version>\n\nRun depradar scan --help for scan options.")
+func usage(out io.Writer) error {
+	_, err := fmt.Fprintln(out, "Usage: depradar <scan|version>\n\nRun depradar scan --help for scan options.")
+	return err
 }
 
 func scan(ctx context.Context, args []string, out, stderr io.Writer, providers func(time.Duration) registry.Sources) int {
