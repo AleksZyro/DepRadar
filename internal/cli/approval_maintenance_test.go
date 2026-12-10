@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,5 +44,16 @@ func TestInvalidScanLimitsNameTheFlag(t *testing.T) {
 		if code != 2 || !strings.Contains(stderr.String(), args[0]+" must") {
 			t.Fatalf("scan %v: code %d, stderr %q", args, code, stderr.String())
 		}
+	}
+}
+
+func TestApprovalScanReportsTheFailingLine(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "approvals.txt")
+	if err := os.WriteFile(file, []byte("# first line\nnpm:test\n"+strings.Repeat("x", 80<<10)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	names, err := approvalFile(file)
+	if names != nil || err == nil || !strings.Contains(err.Error(), "line 3") {
+		t.Fatalf("approvals = %v; error = %v", names, err)
 	}
 }
