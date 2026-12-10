@@ -34,17 +34,20 @@ func approvalFile(path string) ([]string, error) {
 	defer data.Close()
 	var names []string
 	scanner := bufio.NewScanner(data)
-	first := true
+	lineNumber := 0
 	for scanner.Scan() {
+		lineNumber++
 		raw := scanner.Text()
-		if first {
+		if lineNumber == 1 {
 			raw = strings.TrimPrefix(raw, "\ufeff")
-			first = false
 		}
 		line := strings.TrimSpace(raw)
 		if line != "" && !strings.HasPrefix(line, "#") {
 			names = append(names, line)
 		}
 	}
-	return names, scanner.Err()
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("line %d: %w", lineNumber+1, err)
+	}
+	return names, nil
 }

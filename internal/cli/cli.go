@@ -45,15 +45,22 @@ func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
 
 func run(ctx context.Context, args []string, out, stderr io.Writer, providers func(time.Duration) registry.Sources) int {
 	if len(args) == 0 {
-		usage(out)
+		if err := usage(out); err != nil {
+			return runtimeError(stderr, err)
+		}
 		return 0
 	}
 	switch args[0] {
 	case "help", "--help", "-h":
-		if len(args) == 2 && args[1] == "scan" {
-			return run(ctx, []string{"scan", "--help"}, out, stderr, providers)
+		if len(args) > 1 {
+			if len(args) == 2 && args[1] == "scan" {
+				return run(ctx, []string{"scan", "--help"}, out, stderr, providers)
+			}
+			return usageError(stderr, "help accepts only the scan topic")
 		}
-		usage(out)
+		if err := usage(out); err != nil {
+			return runtimeError(stderr, err)
+		}
 		return 0
 	case "version", "--version":
 		if len(args) != 1 {
@@ -70,17 +77,24 @@ func run(ctx context.Context, args []string, out, stderr io.Writer, providers fu
 	}
 }
 
-func usage(out io.Writer) {
-	fmt.Fprintln(out, "Usage: depradar <scan|version>\n\nRun depradar scan --help for scan options.")
+func usage(out io.Writer) error {
+	_, err := fmt.Fprintln(out, "Usage: depradar <scan|version>\n\nRun depradar scan --help for scan options.")
+	return err
 }
 
 func scan(ctx context.Context, args []string, out, stderr io.Writer, providers func(time.Duration) registry.Sources) int {
 	o, err := parse(args, out)
 	if errors.Is(err, flag.ErrHelp) {
+		if err != flag.ErrHelp {
+			return runtimeError(stderr, err)
+		}
 		return 0
 	}
 	if err != nil {
 		return usageError(stderr, err.Error())
+	}
+	if err := ctx.Err(); err != nil {
+		return runtimeError(stderr, err)
 	}
 	allow, err := readApprovals(o.allow, o.allowFiles)
 	if err != nil {
@@ -128,18 +142,24 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.Var(&o.allow, "allow-public", "Approve one ecosystem:package for public lookup (repeatable)")
 	flags.Var(&o.allowFiles, "allow-public-file", "Read approved package names from a local file (repeatable)")
 	flags.Var(&o.exclude, "exclude", "Deny an ecosystem:pattern in registry lookups (repeatable)")
+	var helpErr error
 	flags.Usage = func() {
-		fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.")
+		_, helpErr = fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.\nUse -- before a directory name that begins with a dash.")
 		var defaults bytes.Buffer
 		flags.SetOutput(&defaults)
 		flags.PrintDefaults()
-		fmt.Fprint(out, strings.TrimPrefix(strings.ReplaceAll("\n"+defaults.String(), "\n  -", "\n  --"), "\n"))
+		if helpErr == nil {
+			_, helpErr = fmt.Fprint(out, strings.TrimPrefix(strings.ReplaceAll("\n"+defaults.String(), "\n  -", "\n  --"), "\n"))
+		}
 		flags.SetOutput(io.Discard)
 	}
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		o.dir, args = args[0], args[1:]
 	}
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) && helpErr != nil {
+			return o, fmt.Errorf("%w: write scan help: %w", flag.ErrHelp, helpErr)
+		}
 		return o, err
 	}
 	if flags.NArg() > 1 || (flags.NArg() == 1 && o.dir != "") {
@@ -170,8 +190,11 @@ func parse(args []string, out io.Writer) (options, error) {
 	if o.failOn != "" && o.failOn != "outdated" {
 		return o, fmt.Errorf("unknown fail-on mode %q", o.failOn)
 	}
-	if o.concurrency < 1 || o.concurrency > 64 || o.timeout <= 0 || o.timeout > time.Minute {
-		return o, errors.New("concurrency must be 1–64 and timeout must be greater than zero and at most 1m")
+	if o.concurrency < 1 || o.concurrency > 64 {
+		return o, errors.New("--concurrency must be between 1 and 64")
+	}
+	if o.timeout <= 0 || o.timeout > time.Minute {
+		return o, errors.New("--timeout must be greater than zero and at most 1m")
 	}
 	return o, nil
 }
