@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,16 @@ func TestUnknownHelpTopicsHaveUsageExit(t *testing.T) {
 		code := Run(context.Background(), args, &out, &stderr)
 		if code != 2 || out.Len() != 0 || stderr.Len() == 0 {
 			t.Fatalf("help %v: code %d, stdout %q, stderr %q", args, code, out.String(), stderr.String())
+		}
+	}
+}
+
+func TestInvalidScanLimitsNameTheFlag(t *testing.T) {
+	for _, args := range [][]string{{"--concurrency", "0"}, {"--concurrency", "65"}, {"--timeout", "0s"}, {"--timeout", "61s"}} {
+		var stderr bytes.Buffer
+		code := Run(context.Background(), append([]string{"scan"}, args...), io.Discard, &stderr)
+		if code != 2 || !strings.Contains(stderr.String(), args[0]+" must") {
+			t.Fatalf("scan %v: code %d, stderr %q", args, code, stderr.String())
 		}
 	}
 }

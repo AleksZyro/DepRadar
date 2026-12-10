@@ -178,8 +178,11 @@ func parse(args []string, out io.Writer) (options, error) {
 	if o.failOn != "" && o.failOn != "outdated" {
 		return o, fmt.Errorf("unknown fail-on mode %q", o.failOn)
 	}
-	if o.concurrency < 1 || o.concurrency > 64 || o.timeout <= 0 || o.timeout > time.Minute {
-		return o, errors.New("concurrency must be 1–64 and timeout must be greater than zero and at most 1m")
+	if o.concurrency < 1 || o.concurrency > 64 {
+		return o, errors.New("--concurrency must be between 1 and 64")
+	}
+	if o.timeout <= 0 || o.timeout > time.Minute {
+		return o, errors.New("--timeout must be greater than zero and at most 1m")
 	}
 	return o, nil
 }
