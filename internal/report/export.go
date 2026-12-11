@@ -42,7 +42,7 @@ func markdown(dst *bytes.Buffer, data scanner.Report) {
 	fmt.Fprintln(dst, "# DepRadar report")
 	totals(dst, data, "  \n")
 	fmt.Fprintf(dst, "\n| %s |\n", strings.Join(headings, " | "))
-	fmt.Fprintln(dst, "| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	fmt.Fprintln(dst, "|"+strings.Repeat(" --- |", len(headings)))
 	for _, r := range data.Results {
 		row := cells(r)
 		for i, value := range row {

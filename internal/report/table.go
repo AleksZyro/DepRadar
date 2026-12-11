@@ -14,7 +14,7 @@ import (
 	"github.com/AleksZyro/DepRadar/internal/scanner"
 )
 
-var headings = []string{"Project", "Ecosystem", "Package", "Current", "Latest", "Status", "Source", "Declared", "Detail"}
+var headings = []string{"Project", "Ecosystem", "Package", "Current", "Latest", "Status", "Source", "Declared", "Manifest", "Lockfile", "Detail"}
 
 func table(dst *bytes.Buffer, data scanner.Report, color bool) {
 	w := tabwriter.NewWriter(dst, 0, 4, 2, ' ', tabwriter.StripEscape)
@@ -63,7 +63,7 @@ func totals(dst *bytes.Buffer, r scanner.Report, newline string) {
 }
 
 func cells(r model.Result) []string {
-	row := []string{r.Project, string(r.Ecosystem), r.Name, r.Current, r.Latest, statusLabel(r.Status), r.Source, r.Declared, r.Reason}
+	row := []string{r.Project, string(r.Ecosystem), r.Name, r.Current, r.Latest, statusLabel(r.Status), r.Source, r.Declared, r.Manifest, r.Lockfile, r.Reason}
 	for i, value := range row {
 		row[i] = clean(value)
 		if row[i] == "" {

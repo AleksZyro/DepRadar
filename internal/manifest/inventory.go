@@ -15,8 +15,8 @@ import (
 
 const maxManifestBytes = 32 << 20
 
-func Inventory(ctx context.Context, root *os.Root, recursive bool, ecosystem model.Ecosystem) (model.Inventory, error) {
-	found, warnings, err := discovery.Find(ctx, root.FS(), recursive)
+func Inventory(ctx context.Context, root *os.Root, recursive bool, ecosystem model.Ecosystem, skipDirs ...string) (model.Inventory, error) {
+	found, warnings, err := discovery.Find(ctx, root.FS(), recursive, skipDirs...)
 	inv := inventoryBuilder{model.Inventory{Warnings: warnings}}
 	if err != nil {
 		return inv.Inventory, err

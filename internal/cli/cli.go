@@ -37,6 +37,7 @@ type options struct {
 	concurrency                           int
 	timeout                               time.Duration
 	allow, allowFiles, exclude            list
+	skipDirs                              list
 }
 
 func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
@@ -110,7 +111,7 @@ func scan(ctx context.Context, args []string, out, stderr io.Writer, providers f
 	}
 	defer root.Close()
 
-	inventory, err := manifest.Inventory(ctx, root, o.recursive, model.Ecosystem(o.ecosystem))
+	inventory, err := manifest.Inventory(ctx, root, o.recursive, model.Ecosystem(o.ecosystem), o.skipDirs...)
 	if err != nil {
 		return runtimeError(stderr, err)
 	}
@@ -124,6 +125,9 @@ func scan(ctx context.Context, args []string, out, stderr io.Writer, providers f
 	if o.failOn == "outdated" && data.Stats.Outdated > 0 {
 		return 3
 	}
+	if o.failOn == "registry-unavailable" && data.Stats.Unavailable > 0 {
+		return 4
+	}
 	return 0
 }
 
@@ -135,13 +139,14 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.StringVar(&o.ecosystem, "ecosystem", "", "Limit to npm, python, go, or nuget")
 	flags.StringVar(&o.format, "format", "table", "Output format: table, json, or markdown")
 	flags.BoolVar(&o.onlyOutdated, "only-outdated", false, "Show only known update rows")
-	flags.StringVar(&o.failOn, "fail-on", "", "Use outdated to exit 3 when updates are found")
+	flags.StringVar(&o.failOn, "fail-on", "", "CI failure mode: outdated (exit 3) or registry-unavailable (exit 4)")
 	flags.StringVar(&o.color, "color", "auto", "Table color: auto, always, or never")
 	flags.IntVar(&o.concurrency, "concurrency", 8, "Maximum concurrent registry requests (1–64)")
 	flags.DurationVar(&o.timeout, "timeout", 5*time.Second, "Timeout per HTTP attempt (up to 1m)")
 	flags.Var(&o.allow, "allow-public", "Approve one ecosystem:package for public lookup (repeatable)")
 	flags.Var(&o.allowFiles, "allow-public-file", "Read approved package names from a local file (repeatable)")
 	flags.Var(&o.exclude, "exclude", "Deny an ecosystem:pattern in registry lookups (repeatable)")
+	flags.Var(&o.skipDirs, "skip-dir", "Skip a scan-root-relative directory in recursive scans (repeatable)")
 	var helpErr error
 	flags.Usage = func() {
 		_, helpErr = fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.\nUse -- before a directory name that begins with a dash.")
@@ -187,8 +192,17 @@ func parse(args []string, out io.Writer) (options, error) {
 	default:
 		return o, fmt.Errorf("unknown color mode %q", o.color)
 	}
-	if o.failOn != "" && o.failOn != "outdated" {
+	switch o.failOn {
+	case "", "outdated", "registry-unavailable":
+	default:
 		return o, fmt.Errorf("unknown fail-on mode %q", o.failOn)
+	}
+	for i, dir := range o.skipDirs {
+		name, err := discovery.NormalizeSkipDir(dir)
+		if err != nil {
+			return o, err
+		}
+		o.skipDirs[i] = name
 	}
 	if o.concurrency < 1 || o.concurrency > 64 {
 		return o, errors.New("--concurrency must be between 1 and 64")

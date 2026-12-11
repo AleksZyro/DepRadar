@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/AleksZyro/DepRadar/internal/model"
@@ -50,7 +51,7 @@ func Open(dir string) (*os.Root, error) {
 	return os.OpenRoot(abs)
 }
 
-func Find(ctx context.Context, root fs.FS, recursive bool) ([]Manifest, []string, error) {
+func Find(ctx context.Context, root fs.FS, recursive bool, skipDirs ...string) ([]Manifest, []string, error) {
 	var manifests []Manifest
 	var warnings []string
 	err := fs.WalkDir(root, ".", func(name string, entry fs.DirEntry, walkErr error) error {
@@ -65,7 +66,7 @@ func Find(ctx context.Context, root fs.FS, recursive bool) ([]Manifest, []string
 			return nil
 		}
 		if entry.IsDir() {
-			if name != "." && (!recursive || excluded(entry.Name())) {
+			if name != "." && (!recursive || excluded(entry.Name()) || slices.Contains(skipDirs, name)) {
 				return fs.SkipDir
 			}
 			return nil

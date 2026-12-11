@@ -27,6 +27,12 @@ depradar scan ./projects --recursive --allow-public python:requests --allow-publ
 
 Every directory containing a supported manifest is a project. Reports use paths relative to the scan root and group counts by project and ecosystem. Recursive scans skip dependency, VCS, and build directories, including `.git`, `node_modules`, `.venv`, `vendor`, `bin`, `obj`, `build`, and `dist`. Pass an explicit project directory to scan it directly.
 
+Use repeatable `--skip-dir` options to skip additional directory trees in recursive scans. Each value is an exact, case-sensitive path relative to the scan root. Both `/` and `\` work as separators. Leading `./` and trailing separators are optional. Absolute paths, drive prefixes, `..` segments, and the scan root itself are invalid. The option uses literal paths and does not affect a directory with the same name elsewhere in the tree.
+
+```powershell
+depradar scan .\projects --recursive --skip-dir '.\generated output' --skip-dir 'archive\legacy'
+```
+
 ```text
 PROJECT  ECOSYSTEM  PACKAGE   CURRENT  LATEST  STATUS        SOURCE
 Example  python     requests  2.31.0   2.32.3  Minor update  declared_exact
@@ -58,12 +64,17 @@ Registry requests use fixed public HTTPS endpoints and send only approved packag
 
 Use `--format table|json|markdown`. `--only-outdated` hides rows without a known update and preserves the full-scan totals. **Checked** counts dependency rows with an attempted registry lookup, including rows served from the per-scan cache. An unreadable or malformed manifest produces a warning while other projects continue. Table color supports `--color auto|always|never`. A non-empty `NO_COLOR` suppresses ANSI color.
 
+Table and Markdown rows show the manifest path and, when the baseline comes from an npm lockfile, the lockfile path. Both paths are relative to the scan root.
+
+Use `--fail-on registry-unavailable` in CI to detect failed approved registry lookups. The requested report is written before the exit status is returned, and `--only-outdated` affects the displayed rows only.
+
 | Code | Meaning |
 | --- | --- |
 | 0 | Completed, including partial registry failures or parser warnings. |
 | 1 | The scan root could not be opened, or another fatal scan or output error occurred. |
 | 2 | Invalid subcommand, arguments, or options. |
 | 3 | A known update was found with `--fail-on outdated`. Unknown or unavailable rows do not trigger it. |
+| 4 | An approved registry lookup was unavailable with `--fail-on registry-unavailable`. Missing packages and skipped lookups do not trigger it. |
 | 130 | Interrupted by the user. |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and [SECURITY.md](SECURITY.md) for private issue reporting.
