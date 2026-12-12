@@ -45,3 +45,21 @@ func TestCSVWriteError(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestCSVIncludesLockfileProvenance(t *testing.T) {
+	data := scanner.Report{Results: []model.Result{{Dependency: model.Dependency{
+		Project: "apps/web", Ecosystem: model.NPM, Name: "react", Current: "18.2.0",
+		Resolved: "18.2.0", Source: "lockfile", Manifest: "package.json", Lockfile: "package-lock.json",
+	}, Status: model.UpToDate}}}
+	var output bytes.Buffer
+	if err := Write(&output, data, "csv", false, false); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(&output).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || rows[1][8] != "package.json" || rows[1][9] != "package-lock.json" {
+		t.Fatalf("CSV lost provenance: %#v", rows)
+	}
+}
