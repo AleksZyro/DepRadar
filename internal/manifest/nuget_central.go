@@ -73,7 +73,8 @@ func parseNuGetCentral(data []byte) (map[string]string, error) {
 
 func applyNuGetCentral(deps []model.Dependency, versions map[string]string) []model.Dependency {
 	for i := range deps {
-		if deps[i].Kind != model.Unsupported || deps[i].Declared != "" {
+		if deps[i].Kind != model.Unsupported || deps[i].Declared != "" ||
+			(deps[i].Skip != "" && deps[i].Skip != "NuGet version is managed elsewhere or evaluated by MSBuild") {
 			continue
 		}
 		version, ok := versions[strings.ToLower(deps[i].Name)]

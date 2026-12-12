@@ -11,11 +11,14 @@ func parseNuGet(data []byte) ([]model.Dependency, error) {
 	var project struct {
 		XMLName xml.Name `xml:"Project"`
 		Groups  []struct {
-			Packages []struct {
-				Include        string `xml:"Include,attr"`
-				Attribute      string `xml:"Version,attr"`
-				Element        string `xml:"Version"`
+			Condition string `xml:"Condition,attr"`
+			Packages  []struct {
+				Include         string `xml:"Include,attr"`
+				Attribute       string `xml:"Version,attr"`
+				Element         string `xml:"Version"`
 				VersionOverride string `xml:"VersionOverride,attr"`
+				OverrideElement string `xml:"VersionOverride"`
+				Condition       string `xml:"Condition,attr"`
 			} `xml:"PackageReference"`
 		} `xml:"ItemGroup"`
 	}
@@ -32,6 +35,8 @@ func parseNuGet(data []byte) ([]model.Dependency, error) {
 			spec := strings.TrimSpace(ref.Attribute)
 			if ref.VersionOverride != "" {
 				spec = strings.TrimSpace(ref.VersionOverride)
+			} else if ref.OverrideElement != "" {
+				spec = strings.TrimSpace(ref.OverrideElement)
 			}
 			if spec == "" {
 				spec = strings.TrimSpace(ref.Element)
@@ -45,6 +50,10 @@ func parseNuGet(data []byte) ([]model.Dependency, error) {
 			case !strings.ContainsAny(spec, "*[(),]"):
 				// A bare PackageReference version is an inclusive lower bound.
 				d.Current, d.Source = spec, "declared_minimum"
+			}
+			if group.Condition != "" || ref.Condition != "" {
+				d.Kind, d.Current, d.Source = model.Unsupported, "", ""
+				d.Skip = "conditional PackageReference depends on evaluated MSBuild properties"
 			}
 			deps = append(deps, d)
 		}

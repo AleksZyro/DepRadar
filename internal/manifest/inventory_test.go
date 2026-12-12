@@ -211,15 +211,15 @@ func TestNuGetCentralVersions(t *testing.T) {
 
 	dir := t.TempDir()
 	fixture(t, dir, "Directory.Packages.props", `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Shared" Version="4.5.6"/></ItemGroup></Project>`)
-	fixture(t, dir, "app/Directory.Packages.props", `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Shared" Version="5.0.0"/></ItemGroup></Project>`)
-	fixture(t, dir, "app/App.csproj", `<Project><ItemGroup><PackageReference Include="Shared"/><PackageReference Include="Override" Version="1.0.0" VersionOverride="2.0.0"/></ItemGroup></Project>`)
+	fixture(t, dir, "app/Directory.Packages.props", `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Shared" Version="5.0.0"/><PackageVersion Include="Conditional" Version="3.0.0"/></ItemGroup></Project>`)
+	fixture(t, dir, "app/App.csproj", `<Project><ItemGroup><PackageReference Include="Shared"/><PackageReference Include="Override" Version="1.0.0" VersionOverride="2.0.0"/><PackageReference Include="ChildOverride"><VersionOverride>4.0.0</VersionOverride></PackageReference></ItemGroup><ItemGroup Condition="'$(Configuration)' == 'Debug'"><PackageReference Include="Conditional"/></ItemGroup></Project>`)
 	root, err := discovery.Open(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer root.Close()
 	inv, err := Inventory(context.Background(), root, true, model.NuGet)
-	if err != nil || len(inv.Dependencies) != 2 {
+	if err != nil || len(inv.Dependencies) != 4 {
 		t.Fatalf("unexpected NuGet inventory: %+v (%v)", inv, err)
 	}
 	byName := map[string]model.Dependency{}
@@ -231,5 +231,11 @@ func TestNuGetCentralVersions(t *testing.T) {
 	}
 	if override := byName["Override"]; override.Current != "2.0.0" {
 		t.Errorf("VersionOverride not honoured: %+v", override)
+	}
+	if override := byName["ChildOverride"]; override.Current != "4.0.0" {
+		t.Errorf("child VersionOverride not honoured: %+v", override)
+	}
+	if conditional := byName["Conditional"]; conditional.Kind != model.Unsupported || conditional.Skip == "" {
+		t.Errorf("conditional reference should remain unresolved: %+v", conditional)
 	}
 }
