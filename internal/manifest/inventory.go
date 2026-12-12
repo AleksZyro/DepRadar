@@ -48,7 +48,11 @@ func Inventory(ctx context.Context, root *os.Root, recursive bool, ecosystem mod
 			case "package-lock.json":
 				lock = f.Path
 			default:
-				inv.add(dir, f, load(root, f.Path, parser(f)), "")
+				parsed := load(root, f.Path, parser(f))
+				if path.Base(f.Path) == "requirements.txt" {
+					parsed = loadRequirements(root, f.Path)
+				}
+				inv.add(dir, f, parsed, "")
 			}
 		}
 		if npm != "" || lock != "" {

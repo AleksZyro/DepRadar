@@ -162,3 +162,25 @@ pytest = "==8.0.0"
 		t.Fatalf("unexpected Poetry dependencies: %+v", got)
 	}
 }
+
+func TestRequirementsIncludesStayWithinRoot(t *testing.T) {
+	dir := t.TempDir()
+	fixture(t, dir, "app/requirements.txt", "-r nested/base.txt\nmain==1.0.0\n")
+	fixture(t, dir, "app/nested/base.txt", "--requirement=../shared.txt\nbase==2.0.0\n")
+	fixture(t, dir, "app/shared.txt", "shared==3.0.0\n")
+	root, err := discovery.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	got := loadRequirements(root, "app/requirements.txt")
+	if got.err != nil || len(got.deps) != 3 {
+		t.Fatalf("included dependencies = %+v, error = %v", got.deps, got.err)
+	}
+	fixture(t, dir, "escape.txt", "outside==1.0.0\n")
+	fixture(t, dir, "app/escape.txt", "-r ../../escape.txt\n")
+	got = loadRequirements(root, "app/escape.txt")
+	if got.err == nil || len(got.deps) != 0 {
+		t.Fatalf("escaping include was accepted: %+v", got)
+	}
+}
