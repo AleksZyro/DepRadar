@@ -137,3 +137,28 @@ func TestLockVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestPoetryDeclarations(t *testing.T) {
+	data := []byte(`[tool.poetry.dependencies]
+python = "^3.11"
+requests = "==2.31.0"
+urllib3 = ">=2.0,<3.0"
+private = { path = "../private" }
+
+[tool.poetry.group.test.dependencies]
+pytest = "==8.0.0"
+`)
+	deps, err := parsePyProject(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]model.Dependency)
+	for _, dep := range deps {
+		got[dep.Name] = dep
+	}
+	if len(got) != 4 || got["requests"].Current != "2.31.0" || got["requests"].Kind != model.Exact ||
+		got["urllib3"].Kind != model.Range || got["pytest"].Current != "8.0.0" ||
+		got["private"].Skip == "" {
+		t.Fatalf("unexpected Poetry dependencies: %+v", got)
+	}
+}
