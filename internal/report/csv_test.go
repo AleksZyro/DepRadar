@@ -63,3 +63,14 @@ func TestCSVIncludesLockfileProvenance(t *testing.T) {
 		t.Fatalf("CSV lost provenance: %#v", rows)
 	}
 }
+
+func TestCSVEmptyReportHasHeaders(t *testing.T) {
+	var output bytes.Buffer
+	if err := Write(&output, scanner.Report{}, "csv", false, false); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(&output).ReadAll()
+	if err != nil || len(rows) != 1 || len(rows[0]) != len(headings) {
+		t.Fatalf("empty report CSV = %#v, error = %v", rows, err)
+	}
+}
