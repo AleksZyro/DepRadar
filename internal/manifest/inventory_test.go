@@ -184,3 +184,52 @@ func TestRequirementsIncludesStayWithinRoot(t *testing.T) {
 		t.Fatalf("escaping include was accepted: %+v", got)
 	}
 }
+
+func TestNuGetCentralVersions(t *testing.T) {
+	data := []byte(`<Project>
+<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
+<ItemGroup><PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]"/><PackageVersion Include="Minimum" Version="2.4.0"/>
+<PackageVersion Include="Conditional" Version="1.0.0" Condition="'$(Configuration)' == 'Debug'"/>
+<PackageVersion Include="Duplicate" Version="1.0.0"/><PackageVersion Include="Duplicate" Version="2.0.0"/></ItemGroup>
+</Project>`)
+	versions, err := parseNuGetCentral(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := []model.Dependency{
+		{Name: "newtonsoft.json", Kind: model.Unsupported},
+		{Name: "Minimum", Kind: model.Unsupported},
+		{Name: "Conditional", Kind: model.Unsupported},
+		{Name: "Duplicate", Kind: model.Unsupported},
+	}
+	got := applyNuGetCentral(deps, versions)
+	if got[0].Current != "13.0.3" || got[0].Kind != model.Exact || got[0].Source != "declared_exact" ||
+		got[1].Current != "2.4.0" || got[1].Kind != model.Range || got[1].Source != "declared_minimum" ||
+		got[2].Kind != model.Unsupported || got[3].Kind != model.Unsupported {
+		t.Fatalf("unexpected central versions: %+v", got)
+	}
+
+	dir := t.TempDir()
+	fixture(t, dir, "Directory.Packages.props", `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Shared" Version="4.5.6"/></ItemGroup></Project>`)
+	fixture(t, dir, "app/Directory.Packages.props", `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Shared" Version="5.0.0"/></ItemGroup></Project>`)
+	fixture(t, dir, "app/App.csproj", `<Project><ItemGroup><PackageReference Include="Shared"/><PackageReference Include="Override" Version="1.0.0" VersionOverride="2.0.0"/></ItemGroup></Project>`)
+	root, err := discovery.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	inv, err := Inventory(context.Background(), root, true, model.NuGet)
+	if err != nil || len(inv.Dependencies) != 2 {
+		t.Fatalf("unexpected NuGet inventory: %+v (%v)", inv, err)
+	}
+	byName := map[string]model.Dependency{}
+	for _, dep := range inv.Dependencies {
+		byName[dep.Name] = dep
+	}
+	if shared := byName["Shared"]; shared.Current != "5.0.0" || shared.Source != "declared_minimum" {
+		t.Errorf("nearest central props not applied: %+v", shared)
+	}
+	if override := byName["Override"]; override.Current != "2.0.0" {
+		t.Errorf("VersionOverride not honoured: %+v", override)
+	}
+}

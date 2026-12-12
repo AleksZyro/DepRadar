@@ -12,9 +12,10 @@ func parseNuGet(data []byte) ([]model.Dependency, error) {
 		XMLName xml.Name `xml:"Project"`
 		Groups  []struct {
 			Packages []struct {
-				Include   string `xml:"Include,attr"`
-				Attribute string `xml:"Version,attr"`
-				Element   string `xml:"Version"`
+				Include        string `xml:"Include,attr"`
+				Attribute      string `xml:"Version,attr"`
+				Element        string `xml:"Version"`
+				VersionOverride string `xml:"VersionOverride,attr"`
 			} `xml:"PackageReference"`
 		} `xml:"ItemGroup"`
 	}
@@ -29,6 +30,9 @@ func parseNuGet(data []byte) ([]model.Dependency, error) {
 				continue
 			}
 			spec := strings.TrimSpace(ref.Attribute)
+			if ref.VersionOverride != "" {
+				spec = strings.TrimSpace(ref.VersionOverride)
+			}
 			if spec == "" {
 				spec = strings.TrimSpace(ref.Element)
 			}

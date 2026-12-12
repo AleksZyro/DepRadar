@@ -52,6 +52,14 @@ func Inventory(ctx context.Context, root *os.Root, recursive bool, ecosystem mod
 				if path.Base(f.Path) == "requirements.txt" {
 					parsed = loadRequirements(root, f.Path)
 				}
+				if f.Ecosystem == model.NuGet && parsed.err == nil {
+					versions, props, err := loadNuGetCentral(root, dir)
+					if err != nil {
+						inv.warn(props, err)
+					} else {
+						parsed.deps = applyNuGetCentral(parsed.deps, versions)
+					}
+				}
 				inv.add(dir, f, parsed, "")
 			}
 		}
@@ -83,6 +91,40 @@ func Inventory(ctx context.Context, root *os.Root, recursive bool, ecosystem mod
 	}
 	sort.Strings(inv.Warnings)
 	return inv.Inventory, nil
+}
+
+func loadNuGetCentral(root *os.Root, dir string) (map[string]string, string, error) {
+	for current := dir; ; current = path.Dir(current) {
+		name := path.Join(current, "Directory.Packages.props")
+		local := filepath.FromSlash(name)
+		info, err := root.Lstat(local)
+		if err == nil {
+			if !info.Mode().IsRegular() {
+				return nil, name, errInvalidManifest
+			}
+			file, err := root.Open(local)
+			if err != nil {
+				return nil, name, err
+			}
+			defer file.Close()
+			info, err = file.Stat()
+			if err != nil || !info.Mode().IsRegular() {
+				return nil, name, errInvalidManifest
+			}
+			data, err := io.ReadAll(io.LimitReader(file, maxManifestBytes+1))
+			if err != nil || len(data) > maxManifestBytes {
+				return nil, name, errInvalidManifest
+			}
+			versions, err := parseNuGetCentral(data)
+			return versions, name, err
+		}
+		if !os.IsNotExist(err) {
+			return nil, name, err
+		}
+		if current == "." || current == "" {
+			return nil, "", nil
+		}
+	}
 }
 
 type parseFunc func([]byte) ([]model.Dependency, error)
