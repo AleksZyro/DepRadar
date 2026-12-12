@@ -185,7 +185,7 @@ func TestScanReportPaths(t *testing.T) {
 	writeScanFixture(t, dir, second, declaration)
 	writeScanFixture(t, dir, lock, `{"lockfileVersion":1,"dependencies":{"react":{"version":"1.0.0"}}}`)
 
-	for _, format := range []string{"table", "markdown", "json"} {
+	for _, format := range []string{"table", "markdown", "json", "csv"} {
 		t.Run(format, func(t *testing.T) {
 			var out, stderr bytes.Buffer
 			if code := Run(t.Context(), []string{"scan", dir, "--recursive", "--format=" + format}, &out, &stderr); code != 0 {
@@ -204,6 +204,12 @@ func TestScanReportPaths(t *testing.T) {
 				return
 			}
 			manifestA, manifestB, lockfile, header := first, second, lock, "MANIFEST"
+			if format == "csv" {
+				manifestA = `a_[locked]/package.json`
+				manifestB = `b_[direct]/package.json`
+				lockfile = `a_[locked]/package-lock.json`
+				header = "Manifest"
+			}
 			if format == "markdown" {
 				manifestA = `a\_\[locked\]/package.json`
 				manifestB = `b\_\[direct\]/package.json`
@@ -213,7 +219,7 @@ func TestScanReportPaths(t *testing.T) {
 			output := out.String()
 			at := strings.Index(output, manifestA)
 			if at < 0 || strings.Index(output, manifestB) <= at || !strings.Contains(output, lockfile) ||
-				!strings.Contains(output, header) || !strings.Contains(output, "Dependencies found: 2") {
+				!strings.Contains(output, header) || (format != "csv" && !strings.Contains(output, "Dependencies found: 2")) {
 				t.Fatalf("unexpected %s report:\n%s", format, output)
 			}
 		})
