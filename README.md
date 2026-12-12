@@ -51,7 +51,7 @@ Registry requests use fixed public HTTPS endpoints and send only approved packag
 
 | Ecosystem | Supported | Limits |
 | --- | --- | --- |
-| npm | `package.json` dependencies, development, peer, and optional dependencies. `package-lock.json` v1 with a manifest, v2/v3 including root declarations when standalone. | Direct entries only. Workspaces, aliases, dist-tags, and custom or linked sources cannot be resolved. Lock matching supports common npm ranges and skips stale root declarations. |
+| npm | `package.json` dependencies, development, peer, and optional dependencies. `package-lock.json` v1 with a manifest, v2/v3/v4 including root declarations when standalone. | Direct entries only. Workspaces, aliases, dist-tags, and custom or linked sources cannot be resolved. Lock matching supports common npm ranges and skips stale root declarations. |
 | Python | `requirements.txt` and static PEP 621 `project.dependencies` and `project.optional-dependencies` in `pyproject.toml`. | Pins and named constraints only. Markers are not evaluated and extras do not expand dependencies. Editable installs, included files, Poetry-specific tables, and Python lockfiles are not resolved. |
 | Go | Direct `require` clauses in `go.mod`. Replaced requirements are marked unresolved. | Reports the declared requirement. Workspace overrides, minimal version selection, and project exclusions are not evaluated. |
 | NuGet | Literal `PackageReference Include` entries with an attribute or child `Version` in a `.csproj`. | Conditions, properties, central package versions, and NuGet lockfiles are not evaluated. Bare versions are minimums. Use `[1.2.3]` for an exact declaration. |
