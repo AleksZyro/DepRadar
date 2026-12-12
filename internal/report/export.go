@@ -25,6 +25,8 @@ func Write(out io.Writer, data scanner.Report, format string, color, onlyOutdate
 	switch format {
 	case "table":
 		table(&buf, data, color)
+	case "csv":
+		return writeCSV(out, data)
 	case "json":
 		encoder := json.NewEncoder(out)
 		encoder.SetIndent("", "  ")

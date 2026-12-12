@@ -62,7 +62,7 @@ Registry requests use fixed public HTTPS endpoints and send only approved packag
 
 ## Output and exit codes
 
-Use `--format table|json|markdown`. `--only-outdated` hides rows without a known update and preserves the full-scan totals. **Checked** counts dependency rows with an attempted registry lookup, including rows served from the per-scan cache. An unreadable or malformed manifest produces a warning while other projects continue. Table color supports `--color auto|always|never`. A non-empty `NO_COLOR` suppresses ANSI color.
+Use `--format table|csv|json|markdown`. CSV uses RFC 4180 escaping and includes manifest and lockfile provenance. `--only-outdated` hides rows without a known update and preserves the full-scan totals. **Checked** counts dependency rows with an attempted registry lookup, including rows served from the per-scan cache. An unreadable or malformed manifest produces a warning while other projects continue. Table color supports `--color auto|always|never`. A non-empty `NO_COLOR` suppresses ANSI color.
 
 Table and Markdown rows show the manifest path and, when the baseline comes from an npm lockfile, the lockfile path. Both paths are relative to the scan root.
 
@@ -78,3 +78,4 @@ Use `--fail-on registry-unavailable` in CI to detect failed approved registry lo
 | 130 | Interrupted by the user. |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and [SECURITY.md](SECURITY.md) for private issue reporting.
+
