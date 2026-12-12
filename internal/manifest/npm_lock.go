@@ -34,7 +34,7 @@ func applyNPMLock(deps []model.Dependency, data []byte) ([]model.Dependency, err
 		if deps == nil {
 			return nil, errInvalidManifest
 		}
-	case 2, 3:
+	case 2, 3, 4:
 		root, err := parseNPM(lock.Packages[""])
 		if err != nil {
 			return deps, err
