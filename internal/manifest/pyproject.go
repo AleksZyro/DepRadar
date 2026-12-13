@@ -1,12 +1,15 @@
 package manifest
 
 import (
+	"regexp"
 	"sort"
 	"strings"
 
 	"github.com/AleksZyro/DepRadar/internal/model"
 	"github.com/pelletier/go-toml/v2"
 )
+
+var pythonNameSeparators = regexp.MustCompile(`[-_.]+`)
 
 func parsePyProject(data []byte) ([]model.Dependency, error) {
 	var document struct {
@@ -37,21 +40,35 @@ func parsePyProject(data []byte) ([]model.Dependency, error) {
 		declarations = append(declarations, document.Project.Optional[name]...)
 	}
 	var deps []model.Dependency
-	for _, raw := range declarations {
-		if dep, ok := pythonDependency(raw); ok {
+	seen := make(map[string]bool)
+	add := func(dep model.Dependency) {
+		key := pythonNameSeparators.ReplaceAllString(strings.ToLower(dep.Name), "-")
+		if !seen[key] {
+			seen[key] = true
 			deps = append(deps, dep)
 		}
 	}
+	for _, raw := range declarations {
+		if dep, ok := pythonDependency(raw); ok {
+			add(dep)
+		}
+	}
 	poetry := document.Tool.Poetry
-	deps = append(deps, parsePoetryDependencies(poetry.Dependencies)...)
-	deps = append(deps, parsePoetryDependencies(poetry.DevDependencies)...)
+	for _, dep := range parsePoetryDependencies(poetry.Dependencies) {
+		add(dep)
+	}
+	for _, dep := range parsePoetryDependencies(poetry.DevDependencies) {
+		add(dep)
+	}
 	poetryGroups := make([]string, 0, len(poetry.Group))
 	for name := range poetry.Group {
 		poetryGroups = append(poetryGroups, name)
 	}
 	sort.Strings(poetryGroups)
 	for _, group := range poetryGroups {
-		deps = append(deps, parsePoetryDependencies(poetry.Group[group].Dependencies)...)
+		for _, dep := range parsePoetryDependencies(poetry.Group[group].Dependencies) {
+			add(dep)
+		}
 	}
 	return deps, nil
 }

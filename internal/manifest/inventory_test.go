@@ -163,6 +163,27 @@ pytest = "==8.0.0"
 	}
 }
 
+func TestPyProjectDeduplicatesNormalizedNames(t *testing.T) {
+	data := []byte(`[project]
+dependencies = ["Demo_Pkg==1.2.0"]
+
+[project.optional-dependencies]
+test = ["other.pkg==2.0.0"]
+
+[tool.poetry.dependencies]
+demo-pkg = "==9.9.9"
+other_pkg = "==8.8.8"
+poetry_only = "==3.0.0"
+`)
+	deps, err := parsePyProject(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(deps) != 3 || deps[0].Current != "1.2.0" || deps[1].Current != "2.0.0" || deps[2].Name != "poetry_only" {
+		t.Fatalf("expected one dependency per normalized name with project declarations taking precedence, got %+v", deps)
+	}
+}
+
 func TestRequirementsIncludesStayWithinRoot(t *testing.T) {
 	dir := t.TempDir()
 	fixture(t, dir, "app/requirements.txt", "-r nested/base.txt\nmain==1.0.0\n")
