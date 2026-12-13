@@ -2,7 +2,6 @@ package report
 
 import (
 	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,14 +25,14 @@ func Write(out io.Writer, data scanner.Report, format string, color, onlyOutdate
 	switch format {
 	case "table":
 		table(&buf, data, color)
+	case "csv":
+		return writeCSV(out, data)
 	case "json":
 		encoder := json.NewEncoder(out)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(data)
 	case "markdown":
 		markdown(&buf, data)
-	case "csv":
-		return writeCSV(out, data)
 	case "sarif":
 		return writeSARIF(out, data)
 	default:
@@ -41,20 +40,6 @@ func Write(out io.Writer, data scanner.Report, format string, color, onlyOutdate
 	}
 	_, err := buf.WriteTo(out)
 	return err
-}
-
-func writeCSV(out io.Writer, data scanner.Report) error {
-	w := csv.NewWriter(out)
-	if err := w.Write([]string{"project", "ecosystem", "package", "current", "latest", "status", "current_source", "declared", "manifest", "lockfile", "reason"}); err != nil {
-		return err
-	}
-	for _, r := range data.Results {
-		if err := w.Write([]string{r.Project, string(r.Ecosystem), r.Name, r.Current, r.Latest, string(r.Status), r.Source, r.Declared, r.Manifest, r.Lockfile, r.Reason}); err != nil {
-			return err
-		}
-	}
-	w.Flush()
-	return w.Error()
 }
 
 func markdown(dst *bytes.Buffer, data scanner.Report) {

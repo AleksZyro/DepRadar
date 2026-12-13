@@ -19,14 +19,15 @@ func TestCentralNuGetVersionsUseNearestUnambiguousLiteral(t *testing.T) {
 <PackageReference Include="Duplicate"/><PackageReference Include="Property"/>
 <PackageReference Include="Override" VersionOverride="9.0"/>
 <PackageReference Include="ConditionalRef" Condition="test"/><PackageReference Include="Explicit" Version="[1.0.0]"/></ItemGroup></Project>`,
-		"different/Directory.Packages.props": `<Project><ItemGroup><PackageVersion Include="Child"><Version>8.0</Version></PackageVersion></ItemGroup></Project>`,
+		"different/Directory.Packages.props": `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Child"><Version>8.0</Version></PackageVersion></ItemGroup></Project>`,
 		"different/App.csproj":               `<Project><ItemGroup><PackageReference Include="Child"/><PackageReference Include="NoFallback"/></ItemGroup></Project>`,
 	})
 	deps := byDependencyName(inv)
-	if deps["inherited"].Current != "1.2.3" || deps["inherited"].Source != "central_version" || deps["Child"].Current != "8.0" || deps["Explicit"].Kind != model.Exact {
+	if deps["inherited"].Current != "1.2.3" || deps["inherited"].Source != "declared_minimum" || deps["Child"].Current != "8.0" ||
+		deps["Explicit"].Kind != model.Exact || deps["Override"].Current != "9.0" {
 		t.Fatalf("unexpected NuGet results: %+v", deps)
 	}
-	for _, name := range []string{"Conditional", "Duplicate", "Property", "Override", "ConditionalRef", "NoFallback"} {
+	for _, name := range []string{"Conditional", "Duplicate", "Property", "ConditionalRef", "NoFallback"} {
 		if d := deps[name]; d.Skip == "" || d.Current != "" {
 			t.Errorf("%s should remain unresolved: %+v", name, d)
 		}

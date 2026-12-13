@@ -22,9 +22,9 @@ func parsePyProject(data []byte) ([]model.Dependency, error) {
 		} `toml:"project"`
 		Tool struct {
 			Poetry struct {
-				Dependencies map[string]any         `toml:"dependencies"`
-				Dev          map[string]any         `toml:"dev-dependencies"`
-				Groups       map[string]poetryGroup `toml:"group"`
+				Dependencies    map[string]any         `toml:"dependencies"`
+				DevDependencies map[string]any         `toml:"dev-dependencies"`
+				Group           map[string]poetryGroup `toml:"group"`
 			} `toml:"poetry"`
 		} `toml:"tool"`
 	}
@@ -36,7 +36,7 @@ func parsePyProject(data []byte) ([]model.Dependency, error) {
 		declarations = append(declarations, document.Project.Optional[name]...)
 	}
 	poetry := document.Tool.Poetry
-	main := poetryDependencies(poetry.Dependencies)
+	main := parsePoetryDependencies(poetry.Dependencies)
 	byName := make(map[string]model.Dependency, len(main))
 	for _, d := range main {
 		byName[pythonNameKey(d.Name)] = d
@@ -59,14 +59,14 @@ func parsePyProject(data []byte) ([]model.Dependency, error) {
 			deps = append(deps, dep)
 		}
 	}
-	deps = append(deps, poetryDependencies(poetry.Dev)...)
-	for _, group := range slices.Sorted(maps.Keys(poetry.Groups)) {
-		deps = append(deps, poetryDependencies(poetry.Groups[group].Dependencies)...)
+	deps = append(deps, parsePoetryDependencies(poetry.DevDependencies)...)
+	for _, group := range slices.Sorted(maps.Keys(poetry.Group)) {
+		deps = append(deps, parsePoetryDependencies(poetry.Group[group].Dependencies)...)
 	}
 	return deps, nil
 }
 
-func poetryDependencies(entries map[string]any) []model.Dependency {
+func parsePoetryDependencies(entries map[string]any) []model.Dependency {
 	deps := make([]model.Dependency, 0, len(entries))
 	for _, name := range slices.Sorted(maps.Keys(entries)) {
 		if strings.EqualFold(name, "python") {
@@ -104,7 +104,7 @@ func poetryVersion(value any) (string, bool) {
 	case map[string]any:
 		for field := range v {
 			switch field {
-			case "version", "optional", "extras", "markers", "python", "platform", "allow-prereleases":
+			case "version", "optional", "extras", "markers", "python", "platform", "allow-prereleases", "develop":
 			default:
 				return "", false
 			}

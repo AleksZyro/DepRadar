@@ -137,3 +137,100 @@ func TestLockVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestPoetryDeclarations(t *testing.T) {
+	data := []byte(`[tool.poetry.dependencies]
+python = "^3.11"
+requests = "==2.31.0"
+urllib3 = ">=2.0,<3.0"
+private = { path = "../private" }
+
+[tool.poetry.group.test.dependencies]
+pytest = "==8.0.0"
+`)
+	deps, err := parsePyProject(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]model.Dependency)
+	for _, dep := range deps {
+		got[dep.Name] = dep
+	}
+	if len(got) != 4 || got["requests"].Current != "2.31.0" || got["requests"].Kind != model.Exact ||
+		got["urllib3"].Kind != model.Range || got["pytest"].Current != "8.0.0" ||
+		got["private"].Skip == "" {
+		t.Fatalf("unexpected Poetry dependencies: %+v", got)
+	}
+}
+
+func TestRequirementsIncludesStayWithinRoot(t *testing.T) {
+	dir := t.TempDir()
+	fixture(t, dir, "app/requirements.txt", "-r nested/base.txt\nmain==1.0.0\n")
+	fixture(t, dir, "app/nested/base.txt", "--requirement=../shared.txt\nbase==2.0.0\n")
+	fixture(t, dir, "app/shared.txt", "shared==3.0.0\n")
+	got := scanFixtures(t, dir, model.Python, nil)
+	if len(got.Diagnostics) != 0 || len(got.Dependencies) != 3 {
+		t.Fatalf("included dependencies = %+v, diagnostics = %v", got.Dependencies, got.Diagnostics)
+	}
+	fixture(t, dir, "escape.txt", "outside==1.0.0\n")
+	fixture(t, dir, "app/requirements.txt", "-r ../../escape.txt\n")
+	got = scanFixtures(t, dir, model.Python, nil)
+	if len(got.Diagnostics) != 1 || len(got.Dependencies) != 0 {
+		t.Fatalf("escaping include was accepted: %+v", got)
+	}
+}
+
+func TestNuGetCentralVersions(t *testing.T) {
+	data := []byte(`<Project>
+<PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup>
+<ItemGroup><PackageVersion Include="Newtonsoft.Json" Version="[13.0.3]"/><PackageVersion Include="Minimum" Version="2.4.0"/>
+<PackageVersion Include="Conditional" Version="1.0.0" Condition="'$(Configuration)' == 'Debug'"/>
+<PackageVersion Include="Duplicate" Version="1.0.0"/><PackageVersion Include="Duplicate" Version="2.0.0"/></ItemGroup>
+</Project>`)
+	versions, err := parseNuGetCentral(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps := []model.Dependency{
+		{Name: "newtonsoft.json", Kind: model.Unsupported},
+		{Name: "Minimum", Kind: model.Unsupported},
+		{Name: "Conditional", Kind: model.Unsupported},
+		{Name: "Duplicate", Kind: model.Unsupported},
+	}
+	got := applyNuGetCentral(deps, versions)
+	if got[0].Current != "13.0.3" || got[0].Kind != model.Exact || got[0].Source != "declared_exact" ||
+		got[1].Current != "2.4.0" || got[1].Kind != model.Range || got[1].Source != "declared_minimum" ||
+		got[2].Kind != model.Unsupported || got[3].Kind != model.Unsupported {
+		t.Fatalf("unexpected central versions: %+v", got)
+	}
+
+	dir := t.TempDir()
+	fixture(t, dir, "Directory.Packages.props", `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Shared" Version="4.5.6"/></ItemGroup></Project>`)
+	fixture(t, dir, "app/Directory.Packages.props", `<Project><PropertyGroup><ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally></PropertyGroup><ItemGroup><PackageVersion Include="Shared" Version="5.0.0"/><PackageVersion Include="Conditional" Version="3.0.0"/></ItemGroup></Project>`)
+	fixture(t, dir, "app/App.csproj", `<Project><ItemGroup><PackageReference Include="Shared"/><PackageReference Include="Override" Version="1.0.0" VersionOverride="2.0.0"/><PackageReference Include="ChildOverride"><VersionOverride>4.0.0</VersionOverride></PackageReference></ItemGroup><ItemGroup Condition="'$(Configuration)' == 'Debug'"><PackageReference Include="Conditional"/></ItemGroup></Project>`)
+	root, err := discovery.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	inv, err := Inventory(context.Background(), root, true, model.NuGet)
+	if err != nil || len(inv.Dependencies) != 4 {
+		t.Fatalf("unexpected NuGet inventory: %+v (%v)", inv, err)
+	}
+	byName := map[string]model.Dependency{}
+	for _, dep := range inv.Dependencies {
+		byName[dep.Name] = dep
+	}
+	if shared := byName["Shared"]; shared.Current != "5.0.0" || shared.Source != "declared_minimum" {
+		t.Errorf("nearest central props not applied: %+v", shared)
+	}
+	if override := byName["Override"]; override.Current != "2.0.0" {
+		t.Errorf("VersionOverride not honoured: %+v", override)
+	}
+	if override := byName["ChildOverride"]; override.Current != "4.0.0" {
+		t.Errorf("child VersionOverride not honoured: %+v", override)
+	}
+	if conditional := byName["Conditional"]; conditional.Kind != model.Unsupported || conditional.Skip == "" {
+		t.Errorf("conditional reference should remain unresolved: %+v", conditional)
+	}
+}

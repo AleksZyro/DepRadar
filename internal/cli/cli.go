@@ -140,7 +140,7 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.SetOutput(io.Discard)
 	flags.BoolVar(&o.recursive, "recursive", false, "Scan nested project directories")
 	flags.StringVar(&o.ecosystem, "ecosystem", "", "Limit to npm, python, go, or nuget")
-	flags.StringVar(&o.format, "format", "table", "Output format: table, json, markdown, csv, or sarif")
+	flags.StringVar(&o.format, "format", "table", "Output format: table, csv, json, markdown, or sarif")
 	flags.BoolVar(&o.onlyOutdated, "only-outdated", false, "Show only known update rows")
 	flags.StringVar(&o.failOn, "fail-on", "", "CI failure mode: outdated (exit 3) or registry-unavailable (exit 4)")
 	flags.StringVar(&o.color, "color", "auto", "Table color: auto, always, or never")
@@ -188,7 +188,7 @@ func parse(args []string, out io.Writer) (options, error) {
 		return o, fmt.Errorf("unknown ecosystem %q", o.ecosystem)
 	}
 	switch o.format {
-	case "table", "json", "markdown", "csv", "sarif":
+	case "table", "csv", "json", "markdown", "sarif":
 	default:
 		return o, fmt.Errorf("unknown report format %q", o.format)
 	}

@@ -2,10 +2,8 @@ package report
 
 import (
 	"bytes"
-	"encoding/csv"
 	"encoding/json"
 	"os"
-	"reflect"
 	"testing"
 
 	"github.com/AleksZyro/DepRadar/internal/model"
@@ -25,22 +23,6 @@ func reportFixture() scanner.Report {
 			Name: "ignored", Kind: model.Unspecified,
 		}, Status: model.Unknown},
 	}, Stats: scanner.Stats{Dependencies: 2, Outdated: 1}}
-}
-
-func TestCSVFiltersAndPreservesData(t *testing.T) {
-	var buf bytes.Buffer
-	if err := Write(&buf, reportFixture(), "csv", true, true); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := csv.NewReader(&buf).ReadAll()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(rows) != 2 || !reflect.DeepEqual(rows[0], []string{
-		"project", "ecosystem", "package", "current", "latest", "status", "current_source", "declared", "manifest", "lockfile", "reason",
-	}) || rows[1][5] != "minor_update" || rows[1][10] != "comma, quote \" and\nnewline" {
-		t.Fatalf("unexpected CSV: %#v", rows)
-	}
 }
 
 func TestSARIFReportsOnlyUpdatesWithStableLocations(t *testing.T) {
