@@ -33,6 +33,8 @@ func Write(out io.Writer, data scanner.Report, format string, color, onlyOutdate
 		return encoder.Encode(data)
 	case "markdown":
 		markdown(&buf, data)
+	case "sarif":
+		return writeSARIF(out, data)
 	default:
 		return fmt.Errorf("unsupported report format %q", format)
 	}

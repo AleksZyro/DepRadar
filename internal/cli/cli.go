@@ -38,13 +38,16 @@ type options struct {
 	timeout                               time.Duration
 	allow, allowFiles, exclude            list
 	skipDirs                              list
+	endpoints                             registry.Endpoints
 }
+
+type registryFactory func(time.Duration, registry.Endpoints) registry.Sources
 
 func Run(ctx context.Context, args []string, out, stderr io.Writer) int {
-	return run(ctx, args, out, stderr, registry.Public)
+	return run(ctx, args, out, stderr, registry.Configured)
 }
 
-func run(ctx context.Context, args []string, out, stderr io.Writer, providers func(time.Duration) registry.Sources) int {
+func run(ctx context.Context, args []string, out, stderr io.Writer, providers registryFactory) int {
 	if len(args) == 0 {
 		if err := usage(out); err != nil {
 			return runtimeError(stderr, err)
@@ -83,7 +86,7 @@ func usage(out io.Writer) error {
 	return err
 }
 
-func scan(ctx context.Context, args []string, out, stderr io.Writer, providers func(time.Duration) registry.Sources) int {
+func scan(ctx context.Context, args []string, out, stderr io.Writer, providers registryFactory) int {
 	o, err := parse(args, out)
 	if errors.Is(err, flag.ErrHelp) {
 		if err != flag.ErrHelp {
@@ -115,7 +118,7 @@ func scan(ctx context.Context, args []string, out, stderr io.Writer, providers f
 	if err != nil {
 		return runtimeError(stderr, err)
 	}
-	data, err := scanner.Scan(ctx, inventory, providers(o.timeout), policy, o.concurrency)
+	data, err := scanner.Scan(ctx, inventory, providers(o.timeout, o.endpoints), policy, o.concurrency)
 	if err != nil {
 		return runtimeError(stderr, err)
 	}
@@ -137,7 +140,7 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.SetOutput(io.Discard)
 	flags.BoolVar(&o.recursive, "recursive", false, "Scan nested project directories")
 	flags.StringVar(&o.ecosystem, "ecosystem", "", "Limit to npm, python, go, or nuget")
-	flags.StringVar(&o.format, "format", "table", "Output format: table, csv, json, or markdown")
+	flags.StringVar(&o.format, "format", "table", "Output format: table, csv, json, markdown, or sarif")
 	flags.BoolVar(&o.onlyOutdated, "only-outdated", false, "Show only known update rows")
 	flags.StringVar(&o.failOn, "fail-on", "", "CI failure mode: outdated (exit 3) or registry-unavailable (exit 4)")
 	flags.StringVar(&o.color, "color", "auto", "Table color: auto, always, or never")
@@ -147,6 +150,8 @@ func parse(args []string, out io.Writer) (options, error) {
 	flags.Var(&o.allowFiles, "allow-public-file", "Read approved package names from a local file (repeatable)")
 	flags.Var(&o.exclude, "exclude", "Deny an ecosystem:pattern in registry lookups (repeatable)")
 	flags.Var(&o.skipDirs, "skip-dir", "Skip a scan-root-relative directory in recursive scans (repeatable)")
+	var registryOverrides list
+	flags.Var(&registryOverrides, "registry", "Set an ecosystem=base-url for approved package lookups (repeatable)")
 	var helpErr error
 	flags.Usage = func() {
 		_, helpErr = fmt.Fprintln(out, "Usage: depradar scan [directory] [options]\n\nScans offline unless package names are explicitly approved.\nUse -- before a directory name that begins with a dash.")
@@ -183,7 +188,7 @@ func parse(args []string, out io.Writer) (options, error) {
 		return o, fmt.Errorf("unknown ecosystem %q", o.ecosystem)
 	}
 	switch o.format {
-	case "table", "csv", "json", "markdown":
+	case "table", "csv", "json", "markdown", "sarif":
 	default:
 		return o, fmt.Errorf("unknown report format %q", o.format)
 	}
@@ -210,6 +215,11 @@ func parse(args []string, out io.Writer) (options, error) {
 	if o.timeout <= 0 || o.timeout > time.Minute {
 		return o, errors.New("--timeout must be greater than zero and at most 1m")
 	}
+	endpoints, err := registry.ParseEndpoints(registryOverrides)
+	if err != nil {
+		return o, err
+	}
+	o.endpoints = endpoints
 	return o, nil
 }
 

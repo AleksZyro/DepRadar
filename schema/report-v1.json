@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/AleksZyro/DepRadar/main/schema/report-v1.json",
+  "title": "DepRadar scan report (v1)",
+  "type": "object",
+  "required": ["dependencies", "projects", "warnings", "diagnostics", "summary", "by_project", "by_ecosystem"],
+  "additionalProperties": false,
+  "properties": {
+    "dependencies": {"type": "array", "items": {"$ref": "#/$defs/dependency"}},
+    "projects": {"type": "array", "items": {"$ref": "#/$defs/project"}},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}},
+    "summary": {"$ref": "#/$defs/stats"},
+    "by_project": {"type": "object", "additionalProperties": {"$ref": "#/$defs/stats"}},
+    "by_ecosystem": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/$defs/ecosystem"},
+      "additionalProperties": {"$ref": "#/$defs/stats"}
+    }
+  },
+  "$defs": {
+    "ecosystem": {"enum": ["npm", "python", "go", "nuget"]},
+    "project": {
+      "type": "object",
+      "required": ["path", "ecosystems"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string"},
+        "ecosystems": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/ecosystem"}}
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["manifest", "ecosystem", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "manifest": {"type": "string"},
+        "ecosystem": {"$ref": "#/$defs/ecosystem"},
+        "message": {"type": "string"}
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "required": ["project", "ecosystem", "manifest", "name", "version_kind", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "project": {"type": "string"},
+        "ecosystem": {"$ref": "#/$defs/ecosystem"},
+        "manifest": {"type": "string"},
+        "name": {"type": "string"},
+        "version_kind": {"enum": ["exact", "range", "unspecified", "unsupported"]},
+        "status": {"enum": ["up_to_date", "patch_update", "minor_update", "major_update", "update_available", "unknown", "registry_unavailable"]},
+        "declared": {"type": "string"},
+        "resolved": {"type": "string"},
+        "current": {"type": "string"},
+        "current_source": {"type": "string"},
+        "lockfile": {"type": "string"},
+        "latest": {"type": "string"},
+        "reason": {"type": "string"}
+      }
+    },
+    "count": {"type": "integer", "minimum": 0},
+    "stats": {
+      "type": "object",
+      "required": ["dependencies", "checked", "outdated", "unknown", "registry_unavailable"],
+      "additionalProperties": false,
+      "properties": {
+        "dependencies": {"$ref": "#/$defs/count"},
+        "checked": {"$ref": "#/$defs/count"},
+        "outdated": {"$ref": "#/$defs/count"},
+        "unknown": {"$ref": "#/$defs/count"},
+        "registry_unavailable": {"$ref": "#/$defs/count"}
+      }
+    }
+  }
+}

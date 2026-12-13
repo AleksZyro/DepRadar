@@ -22,6 +22,7 @@ depradar scan .
 depradar scan ./projects --recursive
 depradar scan . --ecosystem python --format json
 depradar scan . --format markdown
+depradar scan . --format csv > dependencies.csv
 depradar scan ./projects --recursive --allow-public python:requests --allow-public npm:vite --only-outdated --fail-on outdated
 ```
 
@@ -45,26 +46,50 @@ Illustrative rows with shortened columns. Live results depend on the selected ma
 
 An ordinary scan runs offline. Use repeatable `--allow-public ecosystem:package` options for each package name you approve for public lookup. **Those registries learn the approved package names and your network address.** Keep private names off the allowlist. For repeatable scans, explicitly pass --allow-public-file public-packages.txt. Use one ecosystem:package per line. Blank lines and lines starting with # are ignored. File entries and individual approvals are combined. Repeatable `--exclude ecosystem:pattern` rules take precedence. For example, use `--exclude 'npm:@company/*'` to deny that scope, even for a listed name. Exclusions use case-sensitive, slash-aware Go path patterns over normalized names. For Python, use lowercase names with runs of dots, underscores, or hyphens normalized to a single hyphen. NuGet names are lowercase. Quote patterns for your shell.
 
-Registry requests use fixed public HTTPS endpoints and send only approved package identities and ordinary HTTP headers. DepRadar does not send manifests, paths, credentials, environment variables, or telemetry. It uses no proxy settings, package-manager configuration, registry credentials, or redirects. DepRadar does not install or update anything or execute project scripts. Discovery skips symlinks and reads through a rooted filesystem handle. Reports can contain local package names and declarations, so review them before sharing. Treat update results as release information. DepRadar does not check for vulnerabilities.
+Registry requests use public HTTPS endpoints by default and send only approved package identities and ordinary HTTP headers. DepRadar does not send manifests, paths, credentials, environment variables, or telemetry. It uses no proxy settings, package-manager configuration, registry credentials, or redirects. DepRadar does not install or update anything or execute project scripts. Discovery skips symlinks and reads through a rooted filesystem handle. Reports can contain local package names and declarations, so review them before sharing. Treat update results as release information. DepRadar does not check for vulnerabilities.
+
+Use repeatable `--registry ecosystem=base-url` options to select a compatible mirror for an ecosystem. The selected endpoint receives all approved lookups for that ecosystem during the scan. Choose only endpoints you trust with those package names. `--allow-public` approvals and `--exclude` rules still apply. Use HTTPS for mirrors or HTTP with a literal loopback IP address for local fixtures. Base URLs can include a path prefix and must omit credentials, query strings, and fragments. Use the API for the relevant ecosystem, such as the PyPI project JSON API or the NuGet search API.
+
+```sh
+depradar scan . --allow-public python:requests --registry python=http://127.0.0.1:8080/mirror
+```
 
 ## Supported declarations
 
 | Ecosystem | Supported | Limits |
 | --- | --- | --- |
-| npm | `package.json` dependencies, development, peer, and optional dependencies. `package-lock.json` v1 with a manifest, v2/v3/v4 including root declarations when standalone. | Direct entries only. Workspaces, aliases, dist-tags, and custom or linked sources cannot be resolved. Lock matching supports common npm ranges and skips stale root declarations. |
-| Python | `requirements.txt` with relative `-r` / `--requirement` includes, static PEP 621 `project.dependencies` and `project.optional-dependencies`, and named Poetry dependency tables and groups in `pyproject.toml`. | Include paths stay within the scan root; cycles and repeated files are handled safely. Markers are not evaluated and extras do not expand dependencies. Editable installs, Poetry path, URL, and Git sources, and Python lockfiles are not resolved. Poetry caret and wildcard constraints remain unresolved. |
+| npm | `package.json` dependencies, development, peer, and optional dependencies. `package-lock.json` v1 with a manifest and v2–v4 with root declarations. pnpm v9.0 and Yarn Classic v1 lockfile subsets. | Direct entries only. Aliases, dist-tags, and custom or linked sources remain unresolved. Lock matching supports common npm ranges and skips stale or ambiguous declarations. |
+| Python | `requirements.txt`, local `-r` includes and `-c` constraints, static PEP 621 dependencies, and static Poetry dependency tables in `pyproject.toml`. | Static named declarations only. The inventory ignores environment markers and inventories the base dependency for names with extras. Editable installs and Python lockfiles are outside the supported subset. |
 | Go | Direct `require` clauses in `go.mod`. Replaced requirements are marked unresolved. | Reports the declared requirement. Workspace overrides, minimal version selection, and project exclusions are not evaluated. |
-| NuGet | `PackageReference Include` entries with a literal attribute or child `Version`, plus literal centrally managed versions from the nearest `Directory.Packages.props`. `VersionOverride` takes precedence. | MSBuild conditions and properties are not evaluated; conditional references remain unresolved. Central `PackageVersion` entries with conditions or property expressions are skipped. NuGet lockfiles are not resolved. Bare versions are minimums. Use `[1.2.3]` for an exact declaration. |
+| NuGet | Literal `PackageReference Include` entries and literal versions from the nearest enabled `Directory.Packages.props` inside the scan root. A literal `VersionOverride` takes precedence. | Bare versions are minimums. Use `[1.2.3]` for an exact declaration. Conditional references and ambiguous or computed central declarations remain unresolved. |
 
-`CURRENT` is a comparison baseline. The source is a lockfile resolution, an exact declaration, or an explicitly labelled NuGet minimum. Ranges without a supported baseline remain unknown. A lockfile resolution is independent of what is physically installed. The latest stable release can lie outside the declared range and can require changes to the project. DepRadar does not check platform, runtime, or transitive compatibility. npm deprecated versions, fully yanked PyPI releases, Go pseudo-versions and retracted releases, and prereleases are skipped as update targets. NuGet uses the public search index. Epoch, revision, and other changes with ambiguous severity use **Update available**.
+`CURRENT` is a comparison baseline. Its source can be a lockfile entry, an exact declaration, a compatible Python constraint pin, a literal central NuGet version, or a NuGet minimum. Ranges without a supported baseline remain unknown. A lockfile resolution is independent of what is physically installed. The latest stable release can lie outside the declared range and can require changes to the project. DepRadar does not check platform, runtime, or transitive compatibility. npm deprecated versions, fully yanked PyPI releases, Go pseudo-versions and retracted releases, and prereleases are skipped as update targets. NuGet uses the public search index by default. Epoch, revision, and other changes with ambiguous severity use **Update available**.
+
+### Lockfile matching
+
+A project-local `package-lock.json` takes precedence. Otherwise DepRadar uses the nearest `pnpm-lock.yaml` or `yarn.lock` within the scan root, preferring pnpm if both are in that directory. pnpm support covers v9.0 importer dependency, dev dependency, and optional dependency entries with an exact matching specifier and a compatible version. The importer path is relative to the lockfile directory. A peer suffix can be stripped from a pnpm version for comparison. Yarn Classic v1 support covers individual and grouped selectors, including quoted and scoped names. The selector must match the manifest's declaration exactly. Yarn 2 and later remain unresolved. Alternate lockfiles need a `package.json` to identify direct dependencies.
+
+### Python files and Poetry
+
+Use `-r` or `--requirement` for local includes and `-c` or `--constraint` for exact pins. Relative paths are based on the file containing the option. Root escapes, excluded folders, symlinks, and cycles are rejected. Nested includes are bounded to 32 levels, 128 file reads and 32 MiB per starting requirements file. Included dependency rows show the file that declared them. Constraint files can include other constraint files with `-c`. They contribute baselines only to matching direct requirements, using normalized package names. An explicit direct pin takes precedence when the pins agree. A conflicting pin, a pin outside the declared range, or an unsupported constraint for that package produces a warning and an unresolved row. Only unconditional, exact constraints without extras are supported.
+
+Poetry support covers `tool.poetry.dependencies`, legacy `tool.poetry.dev-dependencies`, and `tool.poetry.group.<name>.dependencies`. It accepts static version strings, simple version tables, and common ranges including caret and tilde syntax. The main Poetry table supplements PEP 621 without duplicating shared names. Explicit sources, direct URLs, paths, VCS references, and alternative declarations stay unresolved. The Poetry `python` entry describes the interpreter requirement.
 
 `--concurrency` limits concurrent registry requests (default 8). `--timeout` sets the deadline for each HTTP attempt (default 5s). Requests are deduplicated by ecosystem and normalized package name during each scan. Temporary errors have bounded retries, and a long rate-limit window marks affected lookups unavailable so other ecosystems can continue. Manifests and registry responses are limited to 32 MiB each.
 
 ## Output and exit codes
 
-Use `--format table|csv|json|markdown`. CSV uses RFC 4180 escaping and includes manifest and lockfile provenance. `--only-outdated` hides rows without a known update and preserves the full-scan totals. **Checked** counts dependency rows with an attempted registry lookup, including rows served from the per-scan cache. An unreadable or malformed manifest produces a warning while other projects continue. Table color supports `--color auto|always|never`. A non-empty `NO_COLOR` suppresses ANSI color.
+Use `--format table|csv|json|markdown|sarif`. `--only-outdated` hides rows without a known update and preserves the full-scan totals. **Checked** counts dependency rows with an attempted registry lookup, including rows served from the per-scan cache. Table color supports `--color auto|always|never`. A non-empty `NO_COLOR` suppresses ANSI color.
 
-Table and Markdown rows show the manifest path and, when the baseline comes from an npm lockfile, the lockfile path. Both paths are relative to the scan root.
+Table, Markdown, CSV, and JSON dependency rows show the manifest path and the lockfile path when a lock supplied the baseline. Both paths are relative to the scan root. CSV has a fixed header row, standard escaping, and one row per dependency with the same status labels as the table. JSON keeps the human-readable `warnings` array and adds a `diagnostics` array. Each manifest diagnostic has `manifest`, `ecosystem`, and `message` fields. Malformed or unreadable manifests generate diagnostics while other manifests continue scanning. Diagnostic messages contain safe parser context, such as a line or byte position, when available.
+
+The [v1 JSON Schema](schema/report-v1.json) documents the report. Consumers can store a local copy or pin its raw URL to a release tag or full commit SHA. Empty result lists are arrays and empty grouped summaries are objects. Unavailable optional dependency fields are omitted.
+
+SARIF 2.1.0 emits known dependency updates at the manifest location with a `note` level and the stable `depradar/dependency-update` rule. It includes project, ecosystem, package, current version and latest version properties. Use a reviewed allowlist to produce an artifact for CI:
+
+```sh
+depradar scan . --allow-public-file public-packages.txt --format sarif > depradar.sarif
+```
 
 Use `--fail-on registry-unavailable` in CI to detect failed approved registry lookups. The requested report is written before the exit status is returned, and `--only-outdated` affects the displayed rows only.
 
@@ -78,4 +103,3 @@ Use `--fail-on registry-unavailable` in CI to detect failed approved registry lo
 | 130 | Interrupted by the user. |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and [SECURITY.md](SECURITY.md) for private issue reporting.
-
