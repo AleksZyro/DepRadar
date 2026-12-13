@@ -56,12 +56,12 @@ func (s source) json(ctx context.Context, suffix, accept string, v any) error {
 	return nil
 }
 
-func Public(timeout time.Duration) Sources {
+func Configured(timeout time.Duration, endpoints Endpoints) Sources {
 	c := newClient(timeout)
 	return Sources{
-		model.NPM:    npm{source{c, "https://registry.npmjs.org"}},
-		model.Python: pypi{source{c, "https://pypi.org"}},
-		model.Go:     goProxy{source{c, "https://proxy.golang.org"}},
-		model.NuGet:  nuget{source{c, "https://azuresearch-usnc.nuget.org"}},
+		model.NPM:    npm{source{c, endpoints.base(model.NPM, "https://registry.npmjs.org")}},
+		model.Python: pypi{source{c, endpoints.base(model.Python, "https://pypi.org")}},
+		model.Go:     goProxy{source{c, endpoints.base(model.Go, "https://proxy.golang.org")}},
+		model.NuGet:  nuget{source{c, endpoints.base(model.NuGet, "https://azuresearch-usnc.nuget.org")}},
 	}
 }

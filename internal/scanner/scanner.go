@@ -30,6 +30,7 @@ type Report struct {
 	Results     []model.Result            `json:"dependencies"`
 	Projects    []model.Project           `json:"projects"`
 	Warnings    []string                  `json:"warnings"`
+	Diagnostics []model.Diagnostic        `json:"diagnostics"`
 	Stats       Stats                     `json:"summary"`
 	ByProject   map[string]Stats          `json:"by_project"`
 	ByEcosystem map[model.Ecosystem]Stats `json:"by_ecosystem"`
@@ -40,6 +41,7 @@ func Scan(ctx context.Context, inventory model.Inventory, providers registry.Sou
 		Results:     make([]model.Result, len(inventory.Dependencies)),
 		Projects:    append([]model.Project{}, inventory.Projects...),
 		Warnings:    append([]string{}, inventory.Warnings...),
+		Diagnostics: append([]model.Diagnostic{}, inventory.Diagnostics...),
 		ByProject:   make(map[string]Stats),
 		ByEcosystem: make(map[model.Ecosystem]Stats),
 	}

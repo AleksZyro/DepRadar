@@ -16,31 +16,31 @@ var (
 	pythonHash        = regexp.MustCompile(`\s+--hash(?:=|\s).*$`)
 )
 
-func parseRequirements(data []byte) ([]model.Dependency, error) {
-	var deps []model.Dependency
+func requirementLines(data []byte, visit func(line string, number int)) error {
 	var line strings.Builder
 	s := bufio.NewScanner(bytes.NewReader(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf})))
 	s.Buffer(make([]byte, 4096), 1<<20)
+	number, start := 0, 1
 	for s.Scan() {
+		number++
 		part := strings.TrimSpace(pythonComment.ReplaceAllString(s.Text(), ""))
 		if strings.HasSuffix(part, "\\") {
 			line.WriteString(strings.TrimSuffix(part, "\\"))
 			line.WriteByte(' ')
+			if line.Len() > 1<<20 {
+				return errInvalidRequirements
+			}
 			continue
 		}
 		line.WriteString(part)
-		if d, ok := pythonDependency(pythonHash.ReplaceAllString(line.String(), "")); ok {
-			deps = append(deps, d)
-		}
+		visit(strings.TrimSpace(pythonHash.ReplaceAllString(line.String(), "")), start)
 		line.Reset()
+		start = number + 1
 	}
-	if err := s.Err(); err != nil {
-		return deps, err
+	if s.Err() != nil || line.Len() != 0 {
+		return errInvalidRequirements
 	}
-	if line.Len() != 0 {
-		return deps, errInvalidManifest
-	}
-	return deps, nil
+	return nil
 }
 
 func pythonDependency(raw string) (model.Dependency, bool) {

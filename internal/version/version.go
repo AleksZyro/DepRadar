@@ -28,6 +28,11 @@ type parsed struct {
 
 var nugetVersion = regexp.MustCompile(`^([0-9]+(?:\.[0-9]+){0,3})([-+].*)?$`)
 
+func IsNuGetVersion(raw string) bool {
+	_, ok := parse(model.NuGet, "", raw)
+	return ok
+}
+
 func parse(eco model.Ecosystem, name, raw string) (parsed, bool) {
 	p := parsed{eco: eco}
 	value := strings.TrimSpace(raw)

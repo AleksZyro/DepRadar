@@ -61,8 +61,15 @@ type Project struct {
 	Ecosystems []Ecosystem `json:"ecosystems"`
 }
 
+type Diagnostic struct {
+	Manifest  string    `json:"manifest"`
+	Ecosystem Ecosystem `json:"ecosystem"`
+	Message   string    `json:"message"`
+}
+
 type Inventory struct {
 	Projects     []Project
 	Dependencies []Dependency
 	Warnings     []string
+	Diagnostics  []Diagnostic
 }

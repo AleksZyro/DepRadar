@@ -35,7 +35,7 @@ func TestScan(t *testing.T) {
 	}
 	var mu sync.Mutex
 	calls := map[string]int{}
-	providers := func(time.Duration) registry.Sources {
+	providers := func(time.Duration, registry.Endpoints) registry.Sources {
 		return registry.Sources{model.Python: registryFunc(func(_ context.Context, name string) ([]string, error) {
 			mu.Lock()
 			calls[name]++
@@ -96,7 +96,7 @@ func TestScan(t *testing.T) {
 func TestFailOnRegistryUnavailable(t *testing.T) {
 	dir := t.TempDir()
 	writeScanFixture(t, dir, "requirements.txt", "online==1.0.0\nunavailable==1.0.0\nmissing==1.0.0\n")
-	providers := func(time.Duration) registry.Sources {
+	providers := func(time.Duration, registry.Endpoints) registry.Sources {
 		return registry.Sources{model.Python: registryFunc(func(_ context.Context, name string) ([]string, error) {
 			switch name {
 			case "unavailable":
